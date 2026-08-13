@@ -24,12 +24,21 @@ type Fetcher interface {
 	Fetch(rawURL string, headers map[string]string) (body []byte, contentType string, ok bool)
 }
 
-// Metadata mirrors wasmhost.LinkMetadata's JSON schema exactly.
+// Metadata mirrors capabilities.LinkMetadata's JSON schema exactly.
 type Metadata struct {
 	Title        string `json:"title"`
 	Description  string `json:"description"`
 	Author       string `json:"author"`
 	ThumbnailB64 string `json:"thumbnailB64"`
+
+	// Player asks the host to offer a client-side player for this link
+	// instead of a still thumbnail. It is this plugin's decision, not the
+	// host's: the host keeps no list of which sites are playable, so a
+	// site only becomes playable by a matcher here saying so.
+	//
+	// A host that doesn't ship the named player just renders the ordinary
+	// card, so naming one is always safe.
+	Player string `json:"player,omitempty"`
 }
 
 // matcher maps a set of hostnames to the oEmbed endpoint template used to
@@ -41,12 +50,17 @@ type Metadata struct {
 type matcher struct {
 	domains          map[string]bool
 	metadataEndpoint string
+
+	// player, if set, is the host-side player these domains' links should
+	// be offered with -- see Metadata.Player.
+	player string
 }
 
 var matchers = []matcher{
 	{
 		domains:          toSet("youtube.com", "www.youtube.com", "youtu.be", "m.youtube.com"),
 		metadataEndpoint: "https://www.youtube.com/oembed?url={url}&format=json",
+		player:           "youtube",
 	},
 	{
 		domains:          toSet("twitter.com", "www.twitter.com", "x.com", "www.x.com"),
@@ -283,6 +297,7 @@ func FetchLinkCard(f Fetcher, rawURL string) (Metadata, bool) {
 		Title:       oembed.Title,
 		Description: descriptionFromOEmbed(oembed),
 		Author:      oembed.AuthorName,
+		Player:      m.player,
 	}
 
 	thumbnailURL := oembed.ThumbnailURL
